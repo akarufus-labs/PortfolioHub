@@ -118,6 +118,19 @@ const generateTimelineMonths = (startStr: string, endStr: string) => {
   return months
 }
 
+// Months the timeline shows at first: from the first to the last work package (at least a year), or a
+// year from this month when there are none yet.
+const defaultViewRange = (workPackages: Pick<WorkPackage, "start" | "durationMonths">[] = []) => {
+  const packages = workPackages.filter((wp) => isValid(parseISO(wp.start)))
+  const starts = packages.map((wp) => startOfMonth(parseISO(wp.start)).getTime())
+  const ends = packages.map((wp) =>
+    addMonths(startOfMonth(parseISO(wp.start)), Math.max(Math.ceil(wp.durationMonths), 1) - 1).getTime(),
+  )
+  const start = starts.length > 0 ? new Date(Math.min(...starts)) : startOfMonth(new Date())
+  const end = new Date(Math.max(addMonths(start, 11).getTime(), ...ends))
+  return { start: format(start, "yyyy-MM-dd"), end: format(end, "yyyy-MM-dd") }
+}
+
 const hasChildren = (parentId: string, rows: Row[]): boolean => {
   return rows.some((r) => r.type === "workpackage" && r.parentId === parentId)
 }
@@ -282,8 +295,8 @@ export default function RoadmapPlanner({
       expanded: true,
     },
   ])
-  const [viewStart, setViewStart] = useState("2024-07-01")
-  const [viewEnd, setViewEnd] = useState("2025-02-01")
+  const [viewStart, setViewStart] = useState(() => defaultViewRange().start)
+  const [viewEnd, setViewEnd] = useState(() => defaultViewRange().end)
   // Controlling on = show money (cost/FTE input, monthly costs, group cost totals).
   // Off = hide all money-related figures for persons/resources.
   const [controllingEnabled, setControllingEnabled] = useState(true)
@@ -427,6 +440,9 @@ export default function RoadmapPlanner({
       const nonWorkPackageRows = prev.filter((r) => r.type !== "workpackage")
       return [...nonWorkPackageRows, ...workPackages]
     })
+    const range = defaultViewRange(workPackages)
+    setViewStart(range.start)
+    setViewEnd(range.end)
     setLoading(false)
   }
 
@@ -1104,7 +1120,7 @@ export default function RoadmapPlanner({
               <Calendar
                 mode="single"
                 selected={viewStart ? parseISO(viewStart) : undefined}
-                onSelect={(date) => setViewStart(date ? format(date, "yyyy-MM-dd") : "2024-07-01")}
+                onSelect={(date) => setViewStart(date ? format(date, "yyyy-MM-dd") : defaultViewRange().start)}
                 initialFocus
               />
             </PopoverContent>
@@ -1123,7 +1139,7 @@ export default function RoadmapPlanner({
               <Calendar
                 mode="single"
                 selected={viewEnd ? parseISO(viewEnd) : undefined}
-                onSelect={(date) => setViewEnd(date ? format(date, "yyyy-MM-dd") : "2025-02-01")}
+                onSelect={(date) => setViewEnd(date ? format(date, "yyyy-MM-dd") : defaultViewRange().end)}
                 initialFocus
               />
             </PopoverContent>
